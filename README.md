@@ -4,6 +4,10 @@
 
 - Regulates how often requests are allowed, ensuring fairness and preventing abuse.
 
+## Class Diagram
+
+![Rate Limiter Class Diagram](./public/Class%20Diagram%20RateLimiter.png)
+
 ## Strategies
 
 ### Fixed Window Strategy
