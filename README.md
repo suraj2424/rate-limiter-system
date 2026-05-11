@@ -13,7 +13,7 @@ for example, `one minute slots`- and counts requests within each interval
 
 - This approach is straightforward, easy to implement, and very efficient.
 
-### Trade Offs**
+### Trade Offs
 
 **1. Boundary problem (major flaw in fixed window)**
 
@@ -48,6 +48,7 @@ This violates the spirit of rate limiting.
 - Fine, but in real systems:
 - prefer integer timestamps (ms) for consistency
 
+---
 
 ### Sliding Window Strategy
 
@@ -58,3 +59,4 @@ This violates the spirit of rate limiting.
 - Has very low computational overhead, also allows short bursts of traffic at the edges of the window, leading to possible unfairness.
 - It doesnt adapt to gradual changes in traffic, so it might reject legitimate users if a sudden spike occurs.
 - Its tied to discrete intervals, it doesnt smooth out demand over time.
+
