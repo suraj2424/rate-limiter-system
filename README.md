@@ -8,59 +8,56 @@
 
 ![Rate Limiter Class Diagram](./public/Class%20Diagram%20RateLimiter.png)
 
+## Traffic Pattern VS Algorithm
+
+![Rate Limiter Traffic Problem](./public/Pattern%20vs%20Solution.webp)
+
 ## Strategies
 
 ### Fixed Window Strategy
 
-- It divides time into equal discrete intervals-
-for example, `one minute slots`- and counts requests within each interval
+- Divides time into equal discrete intervals (e.g., one-minute slots) and counts requests within each interval.
+- Very efficient and easy to implement.
 
-- This approach is straightforward, easy to implement, and very efficient.
+**Endpoints:** `/limit-v0-r1` (in-memory), `/limit-v0-r2` (Redis)
 
-### Trade Offs
+**Trade-Offs:**
 
-**1. Boundary problem (major flaw in fixed window)**
+1. **Boundary Problem** - Allows bursts at window edges:
+   - User makes 3 requests at second 59, then 3 more at second 61
+   - Total: 6 requests in ~2 seconds (violates rate limit intent)
 
-- My approach suffers from this:
+2. **Not Thread-Safe** - Global dict causes race conditions in multi-threaded environments
 
-Example:
+3. **Memory Growth** - In-memory version never cleans up old entries
 
-- User makes 3 requests at 59th second
-- Then 3 more at 61st second
-- 👉 Total = 6 requests in ~2 seconds ❌
+4. **Clock Drift** - Distributed systems may have unsynchronized clocks
 
-This violates the spirit of rate limiting.
-
-- Bursts of requests at the edge of window can lead to unfairness
-
-**2. Not thread-safe**
-- requests_counts is a global dict
-- In real backend (multi-threaded / multi-worker):
-    - race conditions ❌
-    - inconsistent counts ❌
-
-**3. Memory growth issue** (If stored with in-memory storage)
-- I never clean up old users
-- This will grow indefinitely ❌
-- Requests queue up
-
-**4. Clock Drift**
-- Clock drift refers to slight discrepancies betweeen the system clocks of different servers. If clocks arent perfectly synchronized, the boundaries of the time windows could shift slightly, causing some users to either unfairly hit the limit or sneak through when they shouldn't. This is a subtle risk, especially in distributed systems.
-
-**4. Time precision**
-- Using time.time() (float seconds)
-- Fine, but in real systems:
-- prefer integer timestamps (ms) for consistency
+5. **Time Precision** - Using `time.time()` (float seconds); integer timestamps preferred in production
 
 ---
 
 ### Sliding Window Strategy
 
-- It smooths out those boundary issues by continuously counting requests over a rolling time frame.
-- Easy to implement
+- Counts requests over a rolling time frame, smoothing boundary issues.
 
-**Trade Offs**
-- Has very low computational overhead, also allows short bursts of traffic at the edges of the window, leading to possible unfairness.
-- It doesnt adapt to gradual changes in traffic, so it might reject legitimate users if a sudden spike occurs.
-- Its tied to discrete intervals, it doesnt smooth out demand over time.
+**Endpoints:** `/limit-v1-r1` (in-memory log), `/limit-v1-r2` (Redis sorted set), `/limit-v1-r3` (elastic window)
+
+**Trade-Offs:**
+
+1. **Memory Overhead** - Storing all timestamps requires O(n) memory per user
+
+2. **Computational Cost** - Filtering old timestamps on each request
+
+3. **Short Bursts Allowed** - Edge cases still permit brief traffic spikes
+
+---
+
+### Elastic Window Strategy (Hybrid)
+
+- Combines sliding window with weighted estimation.
+- Counts current window fully, previous window partially (50% weight).
+- Provides smoother rate limiting than fixed window while being more memory-efficient than full sliding window.
+
+**Endpoint:** `/limit-v1-r3`
 

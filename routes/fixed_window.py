@@ -33,7 +33,7 @@ def limit_v0_r1():
     else:
         requests_counts[user_id] = { 'count': 1, 'timestamps': current_time }
     
-    return jsonify({ "message": "Request successful", "requests_remaining": MAX_REQUESTS - requests_counts[user_id.count] }), 200
+    return jsonify({ "message": "Request successful", "requests_remaining": MAX_REQUESTS - requests_counts[user_id]['count'] }), 200
 
 
 

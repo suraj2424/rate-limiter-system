@@ -73,3 +73,54 @@ def limit_v1_r2():
         "message": "Request successful",
         "remaining_requests": remaining
     }), 200
+
+
+@limit_2.route("/limit-v1-r3")
+def limit_v1_r3():
+    user_id = request.headers.get('X-User-ID')
+    if not user_id:
+        return jsonify({"error": "User ID missing!"}), 400
+
+    current_time = time.time()
+    half_window = WINDOW_SIZE / 2
+
+    # Window boundaries
+    current_window_start = current_time - half_window
+    previous_window_start = current_time - WINDOW_SIZE
+
+    redis_key = f"rate:counter:{user_id}"
+
+    # Remove timestamps older than the full window
+    r.zremrangebyscore(redis_key, 0, previous_window_start)
+
+    # Count in previous and current windows using zcount (more efficient)
+    previous_count = cast(int, r.zcount(redis_key, previous_window_start, current_window_start))
+    current_count = cast(int, r.zcount(redis_key, current_window_start, current_time))
+
+    # Weighted count: previous window requests decay by 0.5
+    weight = half_window / WINDOW_SIZE  # 0.5
+    weighted_previous = previous_count * weight
+    total_estimated = current_count + weighted_previous
+
+    # Check limit
+    if total_estimated >= MAX_REQUESTS:
+        retry_after = int(half_window)
+        return jsonify({
+            "error": "Too Many Requests",
+            "retry_after_seconds": retry_after,
+            "estimated_count": round(total_estimated, 2)
+        }), 429
+
+    # Add current request
+    r.zadd(redis_key, {str(current_time): current_time})
+    r.expire(redis_key, WINDOW_SIZE)
+
+    remaining = max(0, MAX_REQUESTS - int(total_estimated) - 1)
+    return jsonify({
+        "message": "Request successful",
+        "remaining_requests": remaining,
+        "current_window_count": current_count + 1,
+        "previous_window_count": previous_count,
+        "estimated_total": round(total_estimated + 1, 2)
+    }), 200
+
